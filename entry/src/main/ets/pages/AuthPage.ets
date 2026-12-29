@@ -55,6 +55,8 @@ struct AuthPage {
   @State address: string = '';
 
   @State verifyImagePath: string = '';
+  private verifyRequest: number = 0;
+  @State savingImage: boolean = false;
   @State submitting: boolean = false;
   @State saved: boolean = false;
   /** 登录页彩蛋：点击顶部立体卡片弹出「Offer 看到你啦」插画 */
@@ -74,6 +76,7 @@ struct AuthPage {
   private scales: string[] = ['1-50 人', '51-200 人', '201-500 人', '500 人以上'];
 
   aboutToDisappear(): void {
+    this.verifyRequest++;
     if (!this.saved && this.verifyImagePath.length > 0) {
       FileHelper.removeFile(this.context, this.verifyImagePath);
     }
@@ -164,9 +167,11 @@ struct AuthPage {
     if (this.role === role) {
       return;
     }
+    this.verifyRequest++;
     if (!this.saved && this.verifyImagePath.length > 0) {
       FileHelper.removeFile(this.context, this.verifyImagePath);
     }
+    this.savingImage = false;
     this.role = role;
     this.verifyImagePath = '';
     this.saved = false;
@@ -219,7 +224,7 @@ struct AuthPage {
   }
 
   private async submit(): Promise<void> {
-    if (this.submitting || !this.validate()) {
+    if (this.submitting || this.savingImage || !this.validate()) {
       return;
     }
     this.submitting = true;
@@ -272,7 +277,7 @@ struct AuthPage {
       };
       const result: photoAccessHelper.PhotoSelectResult = await picker.select(options);
       if (result.photoUris.length > 0) {
-        this.replaceVerifyImage(await FileHelper.saveVerificationImage(this.context, result.photoUris[0]));
+        await this.replaceVerifyImage(result.photoUris[0]);
       }
     } catch (error) {
       this.showError('选择图片失败');
@@ -288,14 +293,28 @@ struct AuthPage {
         this.context, [cameraPicker.PickerMediaType.PHOTO], profile
       );
       if (result.resultCode === 0 && result.resultUri.length > 0) {
-        this.replaceVerifyImage(await FileHelper.saveVerificationImage(this.context, result.resultUri));
+        await this.replaceVerifyImage(result.resultUri);
       }
     } catch (error) {
       this.showError('拍照失败');
     }
   }
 
-  private replaceVerifyImage(path: string): void {
+  private async replaceVerifyImage(uri: string): Promise<void> {
+    const request: number = ++this.verifyRequest;
+    this.savingImage = true;
+    let path: string;
+    try {
+      path = await FileHelper.saveVerificationImage(this.context, uri);
+    } finally {
+      if (request === this.verifyRequest) {
+        this.savingImage = false;
+      }
+    }
+    if (request !== this.verifyRequest) {
+      FileHelper.removeFile(this.context, path);
+      return;
+    }
     if (this.verifyImagePath.length > 0) {
       FileHelper.removeFile(this.context, this.verifyImagePath);
     }
@@ -677,7 +696,7 @@ struct AuthPage {
                 .linearGradient({ angle: 135, colors: [[Style3D.heroFace[0], 0], [Style3D.heroFace[1], 1]] })
                 .fontColor($r('app.color.on_primary'))
                 .border({ width: 1, color: Style3D.highlight })
-                .enabled(!this.submitting)
+                .enabled(!this.submitting && !this.savingImage)
                 .shadow({ radius: 14, color: '#4D0A7C92', offsetX: 0, offsetY: 6 })
                 .onClick(() => this.submit())
 
