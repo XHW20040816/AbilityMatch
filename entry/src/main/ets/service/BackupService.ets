@@ -109,7 +109,7 @@ class BackupServiceClass {
     if (uris.length === 0) {
       return '';
     }
-    const stat: fileIo.Stat = fileIo.statSync(uris[0]);
+    const stat: fileIo.Stat = await fileIo.stat(uris[0]);
     if (stat.size <= 0) {
       throw new Error('备份文件为空');
     }
@@ -117,12 +117,12 @@ class BackupServiceClass {
       throw new Error('备份文件超过 20MB，暂不支持恢复');
     }
     const buffer: ArrayBuffer = new ArrayBuffer(stat.size);
-    const file: fileIo.File = fileIo.openSync(uris[0], fileIo.OpenMode.READ_ONLY);
+    const file: fileIo.File = await fileIo.open(uris[0], fileIo.OpenMode.READ_ONLY);
     let read: number = 0;
     try {
-      read = fileIo.readSync(file.fd, buffer);
+      read = await fileIo.read(file.fd, buffer);
     } finally {
-      fileIo.closeSync(file.fd);
+      await fileIo.close(file.fd);
     }
     if (read <= 0) {
       return '';

@@ -216,30 +216,18 @@ class FileHelperClass {
   }
 
   private async copyImage(uri: string, dest: string): Promise<void> {
-    let sourceFd: number = -1;
-    let destFd: number = -1;
+    const sourceFile: fileIo.File = await fileIo.open(uri, fileIo.OpenMode.READ_ONLY);
     try {
-      const sourceFile: fileIo.File = fileIo.openSync(uri, fileIo.OpenMode.READ_ONLY);
-      sourceFd = sourceFile.fd;
-      const destFile: fileIo.File = fileIo.openSync(
+      const destFile: fileIo.File = await fileIo.open(
         dest, fileIo.OpenMode.CREATE | fileIo.OpenMode.WRITE_ONLY | fileIo.OpenMode.TRUNC
       );
-      destFd = destFile.fd;
-      const buffer: ArrayBuffer = new ArrayBuffer(64 * 1024);
-      let bytesRead: number = 0;
-      do {
-        bytesRead = fileIo.readSync(sourceFd, buffer);
-        if (bytesRead > 0) {
-          fileIo.writeSync(destFd, buffer.slice(0, bytesRead));
-        }
-      } while (bytesRead > 0);
+      try {
+        await fileIo.copyFile(sourceFile.fd, destFile.fd);
+      } finally {
+        await fileIo.close(destFile.fd);
+      }
     } finally {
-      if (sourceFd >= 0) {
-        fileIo.closeSync(sourceFd);
-      }
-      if (destFd >= 0) {
-        fileIo.closeSync(destFd);
-      }
+      await fileIo.close(sourceFile.fd);
     }
   }
 
